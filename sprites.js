@@ -1,8 +1,8 @@
 import { getCustomSpriteUrl, getCachedImage } from "./customSprites.js";
+import { drawHdSprite } from "./pixelArtHD.js";
 
-// Crisp original pixel-art creature sprites (16x16 matrices) rendered to Canvas.
-// Every species has 2 animated idle frames + distinct Normal & Shiny palettes.
-// Also supports user-loaded local PNG/GIF/WebP overrides from IndexedDB.
+// High-detail 32x32 pixel-art creature renderer with auto-outlines, 3-tone cel shading,
+// blinking/mood eyes, animated elemental VFX, plus private local PNG/GIF overrides.
 
 const PALETTES = {
   brasita: {
@@ -657,7 +657,7 @@ const SPRITES = {
   ]
 };
 
-export function drawSpriteToCanvas(canvas, speciesId, { frame = 0, isShiny = false, eggVariant = "normal", flip = false, scale = null } = {}) {
+export function drawSpriteToCanvas(canvas, speciesId, { frame = 0, isShiny = false, eggVariant = "normal", flip = false, mood = "idle", blink = false } = {}) {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width;
@@ -699,7 +699,7 @@ export function drawSpriteToCanvas(canvas, speciesId, { frame = 0, isShiny = fal
     canvas.style.opacity = "";
 
     const img = getCachedImage(customUrl, () => {
-      drawSpriteToCanvas(canvas, speciesId, { frame, isShiny, eggVariant, flip, scale });
+      drawSpriteToCanvas(canvas, speciesId, { frame, isShiny, eggVariant, flip, mood, blink });
     });
     if (img) {
       ctx.save();
@@ -708,7 +708,6 @@ export function drawSpriteToCanvas(canvas, speciesId, { frame = 0, isShiny = fal
       const dw = Math.round(img.naturalWidth * ratio);
       const dh = Math.round(img.naturalHeight * ratio);
       const ox = Math.floor((w - dw) / 2);
-      // Anchor to bottom like TamaPoke sprites so creatures sit on the ground
       const oy = Math.floor(h - dh - Math.max(2, h * 0.04));
       if (flip) {
         ctx.translate(w, 0);
@@ -725,30 +724,8 @@ export function drawSpriteToCanvas(canvas, speciesId, { frame = 0, isShiny = fal
     canvas.style.opacity = "";
   }
 
-  const grid = (SPRITES[speciesId] || SPRITES.brasita)[frame % 2];
-  const paletteSet = PALETTES[speciesId] || PALETTES.brasita;
-  const palette = speciesId === "egg" ? (paletteSet[eggVariant] || paletteSet.normal) : (isShiny ? paletteSet.shiny : paletteSet.normal);
-
-  ctx.imageSmoothingEnabled = false;
-
-  const pxSize = scale || Math.floor(Math.min(w, h) / 16);
-  const drawW = pxSize * 16;
-  const drawH = pxSize * 16;
-  const ox = Math.floor((w - drawW) / 2);
-  const oy = Math.floor((h - drawH) / 2);
-
-  for (let y = 0; y < 16; y++) {
-    const row = grid[y];
-    for (let x = 0; x < 16; x++) {
-      const ch = row[x];
-      if (ch === ".") continue;
-      const color = palette[ch];
-      if (!color) continue;
-      ctx.fillStyle = color;
-      const drawX = flip ? ox + (15 - x) * pxSize : ox + x * pxSize;
-      ctx.fillRect(drawX, oy + y * pxSize, pxSize, pxSize);
-    }
-  }
+  // Render high-detail 32x32 HD pixel-art sprite
+  drawHdSprite(canvas, speciesId, { frame, isShiny, eggVariant, flip, mood, blink });
 }
 
 export function renderSpriteDataUrl(speciesId, options = {}) {

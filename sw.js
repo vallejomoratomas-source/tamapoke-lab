@@ -1,4 +1,4 @@
-const CACHE_NAME = "tamapoke-lab-v5";
+const CACHE_NAME = "tamapoke-lab-v6";
 const ASSETS = [
   "./",
   "./index.html",
@@ -6,6 +6,8 @@ const ASSETS = [
   "./app.js",
   "./data.js",
   "./sprites.js",
+  "./pixelArtHD.js",
+  "./biomeFx.js",
   "./customSprites.js",
   "./audio.js",
   "./manifest.json",

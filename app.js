@@ -13,6 +13,7 @@ import {
   getTypeEffectiveness
 } from "./data.js";
 import { drawSpriteToCanvas } from "./sprites.js";
+import { initBiomeCanvas, setBiomeMode } from "./biomeFx.js";
 import {
   initCustomSprites,
   hasCustomSprite,
@@ -86,8 +87,28 @@ let pendingEvolution = null;
 let miniState = null;
 let miniRaf = null;
 let animFrame = 0;
+let tickCount = 0;
+let petMoodOverride = null;
+let petMoodTimer = null;
 let toastTimer = null;
 let tickTimer = null;
+
+function setTempMood(mood, ms = 1100) {
+  petMoodOverride = mood;
+  clearTimeout(petMoodTimer);
+  petMoodTimer = setTimeout(() => {
+    petMoodOverride = null;
+  }, ms);
+}
+
+function currentPetMood() {
+  if (petMoodOverride) return petMoodOverride;
+  if (!state.pet) return "idle";
+  if (state.pet.sleeping) return "sleep";
+  if (state.pet.hun < 22 || state.pet.eng < 20) return "hurt";
+  if (state.pet.joy > 82 && state.pet.hun > 65) return "idle";
+  return "idle";
+}
 
 function loadState() {
   try {
@@ -185,24 +206,21 @@ function isNightNow() {
 
 function updateBiome() {
   elBiome.className = "biome-layer";
+  let mode = "ui";
   if (state.screen === "BATTLE" && battleCtx) {
-    elBiome.classList.add(`biome-${battleCtx.biome || "arena"}`);
-    return;
-  }
-  if (state.screen === "HOME" && state.pet) {
+    mode = battleCtx.biome || "arena";
+  } else if (state.screen === "HOME" && state.pet) {
     if (isNightNow()) {
-      elBiome.classList.add("biome-night");
+      mode = "night";
     } else {
       const sp = SPECIES[state.pet.speciesId] || SPECIES.brasita;
-      elBiome.classList.add(`biome-${sp.biome || "meadow"}`);
+      mode = sp.biome || "meadow";
     }
-    return;
+  } else if (state.screen === "EGG" || state.screen === "STARTER_SELECT") {
+    mode = "meadow";
   }
-  if (state.screen === "EGG" || state.screen === "STARTER_SELECT") {
-    elBiome.classList.add("biome-meadow");
-    return;
-  }
-  elBiome.classList.add("biome-ui");
+  elBiome.classList.add(`biome-${mode}`);
+  setBiomeMode(mode);
 }
 
 function updateRingHud() {
@@ -383,7 +401,7 @@ function renderStarterSelect() {
 
   STARTER_IDS.forEach((id) => {
     const c = $(`#st_${id}`);
-    drawSpriteToCanvas(c, id, { frame: animFrame, scale: 4 });
+    drawSpriteToCanvas(c, id, { frame: animFrame, mood: "happy" });
   });
 
   elRoot.querySelectorAll("[data-starter]").forEach((btn) => {
@@ -539,7 +557,8 @@ function renderHome() {
   drawSpriteToCanvas($("#petCanvas"), p.speciesId, {
     frame: animFrame,
     isShiny: p.isShiny,
-    scale: 10
+    mood: currentPetMood(),
+    blink: !p.sleeping && !petMoodOverride && tickCount % 5 === 4
   });
 
   $("#petStage").addEventListener("click", () => {
@@ -551,6 +570,7 @@ function renderHome() {
       return;
     }
     p.joy = clamp(p.joy + 6);
+    setTempMood("happy", 1200);
     audio.play("pet");
     spawnParticles(["💗", "✨"], 3);
     const c = $("#petCanvas");
@@ -725,9 +745,9 @@ function renderMinigame() {
   const ctx = canvas.getContext("2d");
   const pet = state.pet;
   const spriteCache = document.createElement("canvas");
-  spriteCache.width = 48;
-  spriteCache.height = 48;
-  drawSpriteToCanvas(spriteCache, pet.speciesId, { frame: 0, isShiny: pet.isShiny, scale: 3 });
+  spriteCache.width = 64;
+  spriteCache.height = 64;
+  drawSpriteToCanvas(spriteCache, pet.speciesId, { frame: 0, isShiny: pet.isShiny });
 
   miniState = {
     x: 210,
@@ -1035,11 +1055,11 @@ function renderBattle() {
             <div class="hp-track"><div class="hp-fill" style="width:${ePct}%; background:${hpBarColor(ePct)};"></div></div>
             <small style="font-size:8.5px; opacity:0.8;">HP ${b.enemyHp}/${b.enemyMaxHp}</small>
           </div>
-          <canvas id="enemySprite" class="battle-sprite" width="80" height="80"></canvas>
+          <canvas id="enemySprite" class="battle-sprite" width="96" height="96"></canvas>
         </div>
 
         <div class="battler-row">
-          <canvas id="playerSprite" class="battle-sprite" width="80" height="80"></canvas>
+          <canvas id="playerSprite" class="battle-sprite" width="96" height="96"></canvas>
           <div class="battler-info">
             <div class="battler-info-top">
               <span>${escapeHtml(p.nickname)}${p.isShiny ? " ✨" : ""}</span>
@@ -1080,12 +1100,12 @@ function renderBattle() {
     frame: animFrame,
     isShiny: b.isShiny,
     flip: true,
-    scale: 5
+    mood: b.enemyHp <= b.enemyMaxHp * 0.25 ? "hurt" : "idle"
   });
   drawSpriteToCanvas($("#playerSprite"), p.speciesId, {
     frame: animFrame,
     isShiny: p.isShiny,
-    scale: 5
+    mood: p.hp <= b.playerMaxHp * 0.25 ? "hurt" : "idle"
   });
 
   if (b.over) {
@@ -1337,7 +1357,7 @@ function renderDex() {
             const unlocked = Boolean(entry?.seen);
             return `
               <div class="dex-card ${unlocked ? "" : "locked"}">
-                <canvas id="dex_${id}" width="48" height="48"></canvas>
+                <canvas id="dex_${id}" width="64" height="64"></canvas>
                 <span>${unlocked ? `${sp.name}${entry.shiny ? "✨" : ""}` : `#${sp.dexNo}`}</span>
               </div>
             `;
@@ -1350,7 +1370,7 @@ function renderDex() {
 
   ids.forEach((id) => {
     const entry = state.dex[id];
-    drawSpriteToCanvas($(`#dex_${id}`), id, { frame: 0, isShiny: Boolean(entry?.shiny), scale: 3 });
+    drawSpriteToCanvas($(`#dex_${id}`), id, { frame: 0, isShiny: Boolean(entry?.shiny) });
   });
 
   $("#backHome").addEventListener("click", () => {
@@ -1658,7 +1678,7 @@ function renderCustomSprites() {
           return `
             <div class="sprite-row">
               <div class="sprite-row-left">
-                <canvas id="cs_${id}" width="40" height="40"></canvas>
+                <canvas id="cs_${id}" width="64" height="64"></canvas>
                 <div style="min-width:0;">
                   <strong style="font-size:10px; display:block;">#${sp.dexNo} ${sp.name}</strong>
                   <small style="font-size:8px; color:rgba(255,255,255,0.68);">${TYPE_META[sp.type].emoji} ${sp.stage ? `F${sp.stage}` : ""}</small>
@@ -1685,7 +1705,7 @@ function renderCustomSprites() {
 
   ids.forEach((id) => {
     const c = $(`#cs_${id}`);
-    if (c) drawSpriteToCanvas(c, id, { frame: 0, isShiny: false, scale: 2 });
+    if (c) drawSpriteToCanvas(c, id, { frame: 0, isShiny: false });
   });
 
   $("#bulkSpriteInput").addEventListener("change", async (e) => {
@@ -1873,8 +1893,9 @@ $("#quickHeal").addEventListener("click", () => {
   render();
 });
 
-// Startup offline catch-up & load private IndexedDB custom sprites
+// Startup offline catch-up, animated biome scenery & private IndexedDB sprites
 audio.setMuted(state.muted);
+initBiomeCanvas($("#biomeCanvas"));
 const nowInit = Date.now();
 const offlineSec = Math.max(0, (nowInit - (state.lastTick || nowInit)) / 1000);
 if (offlineSec > 5 && state.pet) {
@@ -1886,8 +1907,9 @@ initCustomSprites().then(() => {
   if (getCustomSpriteCount() > 0) render();
 });
 
-// Periodic live tick & sprite 2-frame animation
+// Periodic live tick & sprite animation (with natural blinking)
 tickTimer = setInterval(() => {
+  tickCount += 1;
   animFrame = (animFrame + 1) % 2;
   const now = Date.now();
   const dt = Math.max(0, (now - state.lastTick) / 1000);
@@ -1895,25 +1917,43 @@ tickTimer = setInterval(() => {
 
   if (state.pet) {
     applyTimeDelta(dt);
-    // Keep live sprite animating cleanly without blowing away scrolling screens
     const c = $("#petCanvas");
     if (c && state.screen === "HOME") {
-      drawSpriteToCanvas(c, state.pet.speciesId, { frame: animFrame, isShiny: state.pet.isShiny, scale: 10 });
+      drawSpriteToCanvas(c, state.pet.speciesId, {
+        frame: animFrame,
+        isShiny: state.pet.isShiny,
+        mood: currentPetMood(),
+        blink: !state.pet.sleeping && !petMoodOverride && tickCount % 5 === 4
+      });
     }
     const eC = $("#enemySprite");
     const pC = $("#playerSprite");
     if (eC && pC && state.screen === "BATTLE" && battleCtx) {
-      drawSpriteToCanvas(eC, battleCtx.enemySpecies, { frame: animFrame, isShiny: battleCtx.isShiny, flip: true, scale: 5 });
-      drawSpriteToCanvas(pC, state.pet.speciesId, { frame: animFrame, isShiny: state.pet.isShiny, scale: 5 });
+      drawSpriteToCanvas(eC, battleCtx.enemySpecies, {
+        frame: animFrame,
+        isShiny: battleCtx.isShiny,
+        flip: true,
+        mood: battleCtx.enemyHp <= battleCtx.enemyMaxHp * 0.25 ? "hurt" : "idle"
+      });
+      drawSpriteToCanvas(pC, state.pet.speciesId, {
+        frame: animFrame,
+        isShiny: state.pet.isShiny,
+        mood: state.pet.hp <= battleCtx.playerMaxHp * 0.25 ? "hurt" : "idle"
+      });
     }
     updateRingHud();
     if (state.screen === "EXPEDITION" || (state.screen === "HOME" && state.expedition)) {
       render();
     }
     saveState();
+  } else if (state.screen === "STARTER_SELECT") {
+    STARTER_IDS.forEach((id) => {
+      const sc = $(`#st_${id}`);
+      if (sc) drawSpriteToCanvas(sc, id, { frame: animFrame, mood: "happy" });
+    });
   }
   updateSleepOverlay();
-}, 900);
+}, 750);
 
 // Register offline Service Worker
 if ("serviceWorker" in navigator) {
