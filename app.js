@@ -13,6 +13,15 @@ import {
   getTypeEffectiveness
 } from "./data.js";
 import { drawSpriteToCanvas } from "./sprites.js";
+import {
+  initCustomSprites,
+  hasCustomSprite,
+  getCustomSpriteCount,
+  saveCustomSprite,
+  deleteCustomSprite,
+  clearAllCustomSprites,
+  matchSpeciesFromFilename
+} from "./customSprites.js";
 
 const STORAGE_KEY = "tamapoke_lab_save_v1";
 const RING_CIRCUMFERENCE = 2 * Math.PI * 224; // ~1407.4
@@ -332,6 +341,8 @@ function render() {
       return renderTrade();
     case "SETTINGS":
       return renderSettings();
+    case "CUSTOM_SPRITES":
+      return renderCustomSprites();
     case "EVOLVE":
       return renderEvolve();
     default:
@@ -1349,6 +1360,7 @@ function renderDex() {
 }
 
 function renderMore() {
+  const customCount = getCustomSpriteCount();
   elRoot.innerHTML = `
     <div class="sub-screen">
       <div class="sub-head">
@@ -1356,6 +1368,9 @@ function renderMore() {
         <small style="font-size:10px; opacity:0.8;">Extras y ajustes</small>
       </div>
       <div class="sub-body">
+        <button class="list-item" id="mSprites" type="button">
+          <div class="list-item-main"><span style="font-size:20px;">🖼️</span><div><strong>Sprites propios</strong><small>${customCount > 0 ? `${customCount} cargados en tu dispositivo` : "Usa tus PNG/GIF locales sin subir nada"}</small></div></div><span>›</span>
+        </button>
         <button class="list-item" id="mShop" type="button">
           <div class="list-item-main"><span style="font-size:20px;">🛒</span><div><strong>Tienda</strong><small>Bayas, pociones, Amuleto Shiny</small></div></div><span>›</span>
         </button>
@@ -1363,13 +1378,14 @@ function renderMore() {
           <div class="list-item-main"><span style="font-size:20px;">📡</span><div><strong>Intercambio / Código</strong><small>Comparte tu criatura o reta a un amigo</small></div></div><span>›</span>
         </button>
         <button class="list-item" id="mSettings" type="button">
-          <div class="list-item-main"><span style="font-size:20px;">⚙️</span><div><strong>Ajustes</strong><small>Sonido, noche, huevo nuevo, reset</small></div></div><span>›</span>
+          <div class="list-item-main"><span style="font-size:20px;">⚙️</span><div><strong>Ajustes</strong><small>Sonido, noche, apodo, reset</small></div></div><span>›</span>
         </button>
       </div>
       <button class="round-btn" id="backHome" type="button">← Volver</button>
     </div>
   `;
 
+  $("#mSprites").addEventListener("click", () => { audio.play("tap"); go("CUSTOM_SPRITES"); });
   $("#mShop").addEventListener("click", () => { audio.play("tap"); go("SHOP"); });
   $("#mTrade").addEventListener("click", () => { audio.play("tap"); go("TRADE"); });
   $("#mSettings").addEventListener("click", () => { audio.play("tap"); go("SETTINGS"); });
@@ -1528,12 +1544,26 @@ function renderTrade() {
 }
 
 function renderSettings() {
+  const petName = state.pet?.nickname || "";
   elRoot.innerHTML = `
     <div class="sub-screen">
       <div class="sub-head">
         <h2 class="px-title">AJUSTES</h2>
       </div>
       <div class="sub-body">
+        ${state.pet ? `
+          <div class="list-item" style="flex-direction:column; align-items:stretch; gap:5px;">
+            <strong style="font-size:10.5px;">Apodo de tu criatura</strong>
+            <div style="display:flex; gap:5px;">
+              <input id="nickInput" class="name-input" maxlength="14" value="${escapeHtml(petName)}" placeholder="Nombre o apodo" />
+              <button class="tiny-pill active" id="saveNick" type="button">Guardar</button>
+            </div>
+          </div>
+        ` : ""}
+        <button class="list-item" id="setSprites" type="button">
+          <div class="list-item-main"><span>🖼️</span><div><strong>Sprites propios</strong><small>Carga PNG/GIF solo en tu navegador</small></div></div>
+          <span>›</span>
+        </button>
         <button class="list-item" id="setSound" type="button">
           <div class="list-item-main"><span>${state.muted ? "🔇" : "🔊"}</span><div><strong>Sonido chiptune</strong><small>${state.muted ? "Silenciado" : "Activo"}</small></div></div>
           <span class="lv-pill">${state.muted ? "OFF" : "ON"}</span>
@@ -1555,6 +1585,19 @@ function renderSettings() {
     </div>
   `;
 
+  const saveNick = $("#saveNick");
+  if (saveNick) {
+    saveNick.addEventListener("click", () => {
+      const val = ($("#nickInput").value || "").trim().slice(0, 14);
+      if (val && state.pet) {
+        state.pet.nickname = val;
+        audio.play("confirm");
+        showToast(`Renombrado a ${val}`);
+        saveState();
+      }
+    });
+  }
+  $("#setSprites").addEventListener("click", () => { audio.play("tap"); go("CUSTOM_SPRITES"); });
   $("#setSound").addEventListener("click", () => {
     state.muted = !state.muted;
     audio.setMuted(state.muted);
@@ -1581,6 +1624,133 @@ function renderSettings() {
     audio.play("cancel");
     render();
   });
+  $("#backMore").addEventListener("click", () => { audio.play("cancel"); go("MORE"); });
+}
+
+function renderCustomSprites() {
+  const ids = Object.keys(SPECIES);
+  const count = getCustomSpriteCount();
+  elRoot.innerHTML = `
+    <div class="sub-screen">
+      <div class="sub-head">
+        <h2 class="px-title">SPRITES</h2>
+        <span class="privacy-chip">🔒 Solo en tu dispositivo (${count})</span>
+      </div>
+      <div class="sub-body" style="gap:6px;">
+        <div class="list-item" style="flex-direction:column; align-items:stretch; gap:5px;">
+          <small style="font-size:9px; color:rgba(255,255,255,0.88); line-height:1.3;">
+            Elige <strong>PNG / GIF / WebP</strong> locales. No se suben a GitHub ni a ningún servidor.
+            Para carga múltiple, nómbralos <code>001.png</code>..<code>014.png</code> (o <code>001_shiny.gif</code>).
+          </small>
+          <div style="display:flex; gap:6px;">
+            <label class="round-btn primary" style="flex:1; text-align:center; cursor:pointer; font-size:10px; padding:6px 8px;">
+              📂 Cargar varios
+              <input id="bulkSpriteInput" type="file" accept="image/png,image/gif,image/webp,image/jpeg" multiple hidden />
+            </label>
+            ${count > 0 ? `<button class="tiny-pill danger" id="clearAllSprites" type="button">Limpiar</button>` : ""}
+          </div>
+        </div>
+
+        ${ids.map((id) => {
+          const sp = SPECIES[id];
+          const hasN = hasCustomSprite(id, false);
+          const hasS = hasCustomSprite(id, true);
+          return `
+            <div class="sprite-row">
+              <div class="sprite-row-left">
+                <canvas id="cs_${id}" width="40" height="40"></canvas>
+                <div style="min-width:0;">
+                  <strong style="font-size:10px; display:block;">#${sp.dexNo} ${sp.name}</strong>
+                  <small style="font-size:8px; color:rgba(255,255,255,0.68);">${TYPE_META[sp.type].emoji} ${sp.stage ? `F${sp.stage}` : ""}</small>
+                </div>
+              </div>
+              <div class="sprite-row-actions">
+                <label class="tiny-pill ${hasN ? "active" : ""}" title="Subir sprite normal">
+                  ${hasN ? "✓" : "+"} N
+                  <input type="file" data-sp-file="${id}" data-shiny="0" accept="image/png,image/gif,image/webp,image/jpeg" hidden />
+                </label>
+                <label class="tiny-pill ${hasS ? "active" : ""}" title="Subir sprite Shiny">
+                  ${hasS ? "✓" : "+"} ✨
+                  <input type="file" data-sp-file="${id}" data-shiny="1" accept="image/png,image/gif,image/webp,image/jpeg" hidden />
+                </label>
+                ${(hasN || hasS) ? `<button class="tiny-pill danger" data-sp-del="${id}" type="button" title="Restaurar">↺</button>` : ""}
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+      <button class="round-btn" id="backMore" type="button">← Volver</button>
+    </div>
+  `;
+
+  ids.forEach((id) => {
+    const c = $(`#cs_${id}`);
+    if (c) drawSpriteToCanvas(c, id, { frame: 0, isShiny: false, scale: 2 });
+  });
+
+  $("#bulkSpriteInput").addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    let loaded = 0;
+    for (const file of files) {
+      const m = matchSpeciesFromFilename(file.name, SPECIES);
+      if (m) {
+        try {
+          await saveCustomSprite(m.speciesId, m.isShiny, file);
+          loaded += 1;
+        } catch {
+          // skip unreadable
+        }
+      }
+    }
+    if (loaded > 0) {
+      audio.play("confirm");
+      showToast(`${loaded} sprites cargados`);
+    } else {
+      audio.play("error");
+      showToast("Usa nombres 001.png..014.png");
+    }
+    render();
+  });
+
+  elRoot.querySelectorAll("[data-sp-file]").forEach((input) => {
+    input.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const speciesId = input.dataset.spFile;
+      const isShiny = input.dataset.shiny === "1";
+      try {
+        await saveCustomSprite(speciesId, isShiny, file);
+        audio.play("confirm");
+        showToast(`Sprite de ${SPECIES[speciesId].name} listo`);
+        render();
+      } catch (err) {
+        audio.play("error");
+        showToast(err.message || "Error al cargar imagen");
+      }
+    });
+  });
+
+  elRoot.querySelectorAll("[data-sp-del]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.spDel;
+      await deleteCustomSprite(id, false);
+      await deleteCustomSprite(id, true);
+      audio.play("cancel");
+      showToast(`${SPECIES[id].name} restaurado`);
+      render();
+    });
+  });
+
+  const clearBtn = $("#clearAllSprites");
+  if (clearBtn) {
+    clearBtn.addEventListener("click", async () => {
+      await clearAllCustomSprites();
+      audio.play("cancel");
+      showToast("Sprites locales borrados");
+      render();
+    });
+  }
+
   $("#backMore").addEventListener("click", () => { audio.play("cancel"); go("MORE"); });
 }
 
@@ -1703,7 +1873,7 @@ $("#quickHeal").addEventListener("click", () => {
   render();
 });
 
-// Startup offline catch-up
+// Startup offline catch-up & load private IndexedDB custom sprites
 audio.setMuted(state.muted);
 const nowInit = Date.now();
 const offlineSec = Math.max(0, (nowInit - (state.lastTick || nowInit)) / 1000);
@@ -1712,6 +1882,9 @@ if (offlineSec > 5 && state.pet) {
 }
 state.lastTick = nowInit;
 render();
+initCustomSprites().then(() => {
+  if (getCustomSpriteCount() > 0) render();
+});
 
 // Periodic live tick & sprite 2-frame animation
 tickTimer = setInterval(() => {

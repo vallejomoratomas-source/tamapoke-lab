@@ -901,6 +901,90 @@ button:active {
   font-weight: 700;
 }
 
+.custom-sprite-overlay {
+  position: absolute;
+  image-rendering: pixelated;
+  object-fit: contain;
+  object-position: bottom center;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.35));
+}
+
+.sprite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 13px;
+  padding: 6px 8px;
+}
+
+.sprite-row-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sprite-row-left canvas {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+.sprite-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tiny-pill {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 4px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.tiny-pill.active {
+  background: rgba(78, 217, 124, 0.28);
+  border-color: #4ed97c;
+}
+
+.tiny-pill.danger {
+  border-color: rgba(255, 93, 93, 0.55);
+  color: #ffb3b3;
+}
+
+.privacy-chip {
+  font-size: 9px;
+  background: rgba(14, 165, 164, 0.25);
+  border: 1px solid rgba(45, 212, 191, 0.5);
+  color: #ccfbf1;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-weight: 600;
+}
+
+.name-input {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-family: inherit;
+}
+
 .trade-box {
   width: 100%;
   min-height: 54px;

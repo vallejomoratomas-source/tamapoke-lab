@@ -1,5 +1,8 @@
+import { getCustomSpriteUrl, getCachedImage } from "./customSprites.js";
+
 // Crisp original pixel-art creature sprites (16x16 matrices) rendered to Canvas.
 // Every species has 2 animated idle frames + distinct Normal & Shiny palettes.
+// Also supports user-loaded local PNG/GIF/WebP overrides from IndexedDB.
 
 const PALETTES = {
   brasita: {
@@ -657,13 +660,75 @@ const SPRITES = {
 export function drawSpriteToCanvas(canvas, speciesId, { frame = 0, isShiny = false, eggVariant = "normal", flip = false, scale = null } = {}) {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Clean up any prior animated GIF overlay sibling unless still needed
+  const parent = canvas.parentElement;
+  const prevOverlay = parent ? parent.querySelector(`img[data-overlay-for="${canvas.id}"]`) : null;
+
+  // Check if user imported a private local sprite for this species
+  const customUrl = speciesId !== "egg" ? getCustomSpriteUrl(speciesId, isShiny) : null;
+  if (customUrl) {
+    // Animated GIFs keep animating only inside an <img> element (not a static canvas draw)
+    if (customUrl.startsWith("data:image/gif") && parent && canvas.id) {
+      if (getComputedStyle(parent).position === "static") {
+        parent.style.position = "relative";
+      }
+      let imgEl = prevOverlay;
+      if (!imgEl) {
+        imgEl = document.createElement("img");
+        imgEl.setAttribute("data-overlay-for", canvas.id);
+        imgEl.className = "custom-sprite-overlay";
+        imgEl.alt = speciesId;
+        parent.appendChild(imgEl);
+      }
+      if (imgEl.src !== customUrl) imgEl.src = customUrl;
+      const rect = canvas.getBoundingClientRect();
+      imgEl.style.width = `${canvas.offsetWidth || rect.width || w}px`;
+      imgEl.style.height = `${canvas.offsetHeight || rect.height || h}px`;
+      imgEl.style.left = `${canvas.offsetLeft}px`;
+      imgEl.style.top = `${canvas.offsetTop}px`;
+      imgEl.style.transform = flip ? "scaleX(-1)" : "none";
+      canvas.style.opacity = "0";
+      return;
+    }
+
+    if (prevOverlay) prevOverlay.remove();
+    canvas.style.opacity = "";
+
+    const img = getCachedImage(customUrl, () => {
+      drawSpriteToCanvas(canvas, speciesId, { frame, isShiny, eggVariant, flip, scale });
+    });
+    if (img) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      const ratio = Math.min(w / img.naturalWidth, h / img.naturalHeight) * 0.94;
+      const dw = Math.round(img.naturalWidth * ratio);
+      const dh = Math.round(img.naturalHeight * ratio);
+      const ox = Math.floor((w - dw) / 2);
+      // Anchor to bottom like TamaPoke sprites so creatures sit on the ground
+      const oy = Math.floor(h - dh - Math.max(2, h * 0.04));
+      if (flip) {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, w - ox - dw, oy, dw, dh);
+      } else {
+        ctx.drawImage(img, ox, oy, dw, dh);
+      }
+      ctx.restore();
+      return;
+    }
+  } else {
+    if (prevOverlay) prevOverlay.remove();
+    canvas.style.opacity = "";
+  }
+
   const grid = (SPRITES[speciesId] || SPRITES.brasita)[frame % 2];
   const paletteSet = PALETTES[speciesId] || PALETTES.brasita;
   const palette = speciesId === "egg" ? (paletteSet[eggVariant] || paletteSet.normal) : (isShiny ? paletteSet.shiny : paletteSet.normal);
 
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
   ctx.imageSmoothingEnabled = false;
 
   const pxSize = scale || Math.floor(Math.min(w, h) / 16);
