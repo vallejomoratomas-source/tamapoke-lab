@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="TamaPoke Lab" />
+    <meta name="theme-color" content="#f2f4f8" />
+    <meta
+      name="description"
+      content="Simulador web/PWA estilo TamaPoke para probar la experiencia AMOLED redonda de 466×466 en iPhone y escritorio."
+    />
+    <title>TamaPoke Lab · Simulador AMOLED 466×466</title>
+    <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="studio-bg">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <div>
+            <strong>TamaPoke Lab</strong>
+            <span class="brand-sub">Simulador AMOLED · 466×466 px</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="btnAudio" class="pill-btn" type="button" title="Silenciar o activar sonido">
+            <span id="audioIcon">🔊</span>
+            <span class="hide-sm">Sonido</span>
+          </button>
+          <button id="btnFocus" class="pill-btn" type="button" title="Ampliar solo la esfera">
+            <span>⛶</span>
+            <span class="hide-sm">Enfoque</span>
+          </button>
+          <button id="btnHelp" class="pill-btn pill-btn-accent" type="button">
+            <span>📲</span>
+            <span>Instalar iPhone</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="stage">
+        <!-- Tactile Pokéball-inspired round AMOLED hardware bezel -->
+        <div class="device-wrap" id="deviceWrap">
+          <div class="pokeball-shell">
+            <button
+              id="btnPwr"
+              class="hw-pwr-btn"
+              type="button"
+              aria-label="Botón de encendido PWR"
+              title="PWR: toque corto duerme/enciende pantalla"
+            >
+              <span>PWR</span>
+            </button>
+            <div class="shell-seam" aria-hidden="true"></div>
+            <div class="shell-bezel">
+              <div class="amoled-screen" id="amoledScreen" role="application" aria-label="Pantalla táctil AMOLED TamaPoke">
+                <!-- Dynamic layered biome background -->
+                <div class="biome-layer" id="biomeLayer"></div>
+                <div class="glass-glare" aria-hidden="true"></div>
+                <div class="particle-layer" id="particleLayer" aria-hidden="true"></div>
+
+                <!-- Round perimeter status arc SVG -->
+                <svg class="ring-hud" id="ringHud" viewBox="0 0 466 466" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="xpGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#60efff" />
+                      <stop offset="100%" stop-color="#52f296" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="233" cy="233" r="224" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="5" />
+                  <circle
+                    id="xpRingArc"
+                    cx="233"
+                    cy="233"
+                    r="224"
+                    fill="none"
+                    stroke="url(#xpGrad)"
+                    stroke-width="5"
+                    stroke-linecap="round"
+                    stroke-dasharray="1407.4"
+                    stroke-dashoffset="1407.4"
+                    transform="rotate(-90 233 233)"
+                  />
+                </svg>
+
+                <!-- Dynamic App Root inside the circular 466x466 display -->
+                <div id="screenRoot" class="screen-root"></div>
+
+                <!-- Toast notification inside the round display -->
+                <div id="screenToast" class="screen-toast" aria-live="polite"></div>
+
+                <!-- Power-off overlay -->
+                <div id="sleepOverlay" class="sleep-overlay" hidden>
+                  <div class="sleep-clock" id="sleepClock">00:00</div>
+                  <div class="sleep-hint">Pantalla en reposo · Toca o pulsa PWR</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="device-caption">
+            <span class="badge-live">● Prototipo interactivo</span>
+            <span>Espacio de prueba equivalente a <strong>Waveshare ESP32-S3-Touch-AMOLED-1.75</strong></span>
+          </div>
+        </div>
+
+        <!-- Compact side companion panel (hidden in Focus mode & collapses nicely on iPhone) -->
+        <aside class="companion-panel">
+          <div class="panel-card">
+            <div class="card-kicker">Resumen en vivo</div>
+            <div class="kpi-grid">
+              <div class="kpi">
+                <span class="kpi-val" id="kpiCoins">0</span>
+                <span class="kpi-lbl">Monedas</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-val" id="kpiBadges">0/5</span>
+                <span class="kpi-lbl">Medallas</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-val" id="kpiDex">0/14</span>
+                <span class="kpi-lbl">Dex</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-val" id="kpiWins">0</span>
+                <span class="kpi-lbl">Victorias</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-kicker">Qué incluye esta demo</div>
+            <ul class="feat-list">
+              <li><strong>Crianza real:</strong> comida, ánimo, energía, higiene, siesta y caricias táctiles.</li>
+              <li><strong>Evolución y Shiny:</strong> 3 starters con 3 fases cada uno + paleta Shiny rara.</li>
+              <li><strong>Combate y 5 Gimnasios:</strong> tabla de tipos, STAB, críticos, pociones y Campeón.</li>
+              <li><strong>Minijuego y Aventura:</strong> atrapa bayas/esquiva meteoros + expediciones con tiempo real.</li>
+              <li><strong>Intercambio por código:</strong> exporta/importa tu criatura o reta un código amigo.</li>
+            </ul>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-kicker">Controles rápidos de prueba</div>
+            <div class="demo-btn-row">
+              <button class="mini-action" id="quickSkipHour" type="button">⏩ +2h</button>
+              <button class="mini-action" id="quickGainXp" type="button">✨ +60 XP</button>
+              <button class="mini-action" id="quickCoins" type="button">🪙 +100</button>
+              <button class="mini-action" id="quickHeal" type="button">💚 Curar</button>
+            </div>
+            <p class="panel-note">
+              Estos botones existen solo en el simulador para probar evolución, hambre, noche y gimnasios sin esperar días.
+            </p>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <!-- iPhone Install Modal -->
+    <div id="helpModal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+        <button id="closeHelp" class="modal-close" type="button" aria-label="Cerrar">✕</button>
+        <h2 id="helpTitle">Instálalo en tu iPhone como app</h2>
+        <p class="modal-lead">Funciona a pantalla completa y sin conexión tras abrirla una vez.</p>
+        <ol class="install-steps">
+          <li>Abre esta URL en <strong>Safari</strong> desde tu iPhone.</li>
+          <li>Toca el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba).</li>
+          <li>Elige <strong>“Agregar a pantalla de inicio”</strong> y confirma.</li>
+          <li>Ábrelo desde el ícono nuevo: ya queda en modo <strong>pantalla completa sin barras</strong>.</li>
+        </ol>
+        <div class="modal-tip">
+          <strong>Nota de sonido en iPhone:</strong> quita el modo silencio físico o sube el volumen tras tu primer toque en la pantalla para escuchar los efectos chiptune.
+        </div>
+        <button id="closeHelpBtn" class="pill-btn pill-btn-accent modal-ok" type="button">Entendido</button>
+      </div>
+    </div>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

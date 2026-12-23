@@ -1,0 +1,25 @@
+{
+  "name": "TamaPoke Lab — Simulador AMOLED",
+  "short_name": "TamaPoke Lab",
+  "description": "Simulador web/PWA redondo 466×466 con crianza, evolución, batallas, gimnasios, expediciones e intercambio.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f4f8",
+  "theme_color": "#e5433b",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
